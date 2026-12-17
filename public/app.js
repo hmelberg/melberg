@@ -13,6 +13,7 @@ const grid = document.getElementById("projectGrid");
 const summary = document.getElementById("summary");
 const status = document.getElementById("status");
 const adminBar = document.getElementById("adminBar");
+const filter = document.getElementById("filter");
 
 let token = localStorage.getItem(TOKEN_KEY) || "";
 let isAdmin = false;
@@ -20,7 +21,7 @@ let showHidden = localStorage.getItem(SHOW_HIDDEN_KEY) === "1";
 let data = null; // { projects, refreshedAt, updatedAt }
 let editingId = null; // id of card being edited, "new" for the add form
 let highlight = new Set();
-let firstPaint = true;
+let query = "";
 
 // ---------- helpers ----------
 function esc(value) {
@@ -78,52 +79,69 @@ function setData(next, { fromNetwork = false } = {}) {
 }
 
 // ---------- rendering ----------
+const BASE = ".melberg.app";
+
+function hostMarkup(p) {
+  const host = p.hostname || p.url;
+  if (host.endsWith(BASE)) {
+    return `<b>${esc(host.slice(0, -BASE.length))}</b>${BASE}`;
+  }
+  return `<b>${esc(host.replace(/^www\./, ""))}</b>`;
+}
+
+function matches(p) {
+  if (!query) return true;
+  const hay = `${p.displayName} ${p.hostname} ${p.description}`.toLowerCase();
+  return query.split(/\s+/).every((w) => hay.includes(w));
+}
+
 function cardView(p) {
-  const classes = ["card"];
-  if (p.featured) classes.push("featured");
+  const classes = ["proj"];
+  if (p.featured) classes.push("pinned");
   if (p.hidden) classes.push("is-hidden");
   if (highlight.has(p.id)) classes.push("is-new");
-  if (firstPaint) classes.push("animate");
 
-  const badges = [
-    p.featured ? '<span class="badge featured">Featured</span>' : "",
-    highlight.has(p.id) ? '<span class="badge new">New</span>' : "",
-    p.hidden ? '<span class="badge">Hidden</span>' : "",
+  const tags = [
+    p.featured ? '<span class="tag tag-pin" title="Pinned to the top">Pinned</span>' : "",
+    highlight.has(p.id) ? '<span class="tag tag-new">New</span>' : "",
+    p.hidden ? '<span class="tag">Hidden</span>' : "",
   ].join("");
 
   const tools = isAdmin
-    ? `<div class="tools" role="toolbar" aria-label="Edit ${esc(p.displayName)}">
-        <button data-act="edit" title="Edit text and link">Edit</button>
-        <button data-act="hide" title="${p.hidden ? "Show on the page again" : "Hide from visitors"}">${p.hidden ? "Unhide" : "Hide"}</button>
-        <button data-act="feature" title="Pin to the top">${p.featured ? "Unpin" : "Pin"}</button>
-        ${p.source === "manual" ? '<button data-act="delete" class="danger" title="Delete this manual entry">Delete</button>' : ""}
+    ? `<div class="tools" role="toolbar" aria-label="Change ${esc(p.displayName)}">
+        <button type="button" data-act="edit">Edit</button>
+        <button type="button" data-act="hide" title="${p.hidden ? "Show to visitors again" : "Hide from visitors"}">${p.hidden ? "Unhide" : "Hide"}</button>
+        <button type="button" data-act="feature" title="${p.featured ? "Stop pinning to the top" : "Pin to the top"}">${p.featured ? "Unpin" : "Pin"}</button>
+        ${p.source === "manual" ? '<button type="button" data-act="delete" class="danger">Delete</button>' : ""}
       </div>`
     : "";
 
+  const desc = p.description
+    ? `<p class="desc">${esc(p.description)}</p>`
+    : isAdmin ? '<p class="desc desc-empty">No description yet</p>' : "";
+
   return `<article class="${classes.join(" ")}" data-id="${esc(p.id)}">
+    <h2><a class="proj-link" href="${esc(p.url)}" target="_blank" rel="noopener noreferrer">${esc(p.displayName)}</a>${tags}</h2>
+    <p class="host">${hostMarkup(p)}<span class="go" aria-hidden="true">↗</span></p>
+    ${desc}
     ${tools}
-    <p class="badges">${badges}</p>
-    <h2>${esc(p.displayName)}</h2>
-    <p class="host">${esc(p.hostname || p.url)}</p>
-    <p class="desc">${esc(p.description || "")}</p>
-    <a class="open" href="${esc(p.url)}" target="_blank" rel="noopener noreferrer">Open project</a>
   </article>`;
 }
 
 function cardForm(p) {
   const isNew = !p;
   p = p || { displayName: "", url: "", description: "" };
-  return `<form class="card editing" data-id="${isNew ? "new" : esc(p.id)}">
-    <h2>${isNew ? "Add a project" : "Edit project"}</h2>
-    <label>Name<input name="displayName" value="${esc(p.displayName)}" placeholder="My project" /></label>
-    <label>URL<input name="url" value="${esc(p.url)}" placeholder="https://example.com" required /></label>
-    <label>Description<textarea name="description" rows="3">${esc(p.description)}</textarea></label>
+  return `<form class="proj editing" data-id="${isNew ? "new" : esc(p.id)}">
+    <h2>${isNew ? "Add a project" : `Edit ${esc(p.displayName)}`}</h2>
+    <label>Name<input name="displayName" value="${esc(p.displayName)}" placeholder="Shown as the title" /></label>
+    <label>Address<input name="url" value="${esc(p.url)}" placeholder="https://example.com" required /></label>
+    <label>Description<textarea name="description" rows="3" placeholder="One or two sentences">${esc(p.description)}</textarea></label>
     <div class="form-row">
-      <button type="submit" class="primary">${isNew ? "Add" : "Save"}</button>
+      <button type="submit" class="primary">${isNew ? "Add project" : "Save changes"}</button>
       <button type="button" data-act="cancel">Cancel</button>
-      ${!isNew && p.source === "github" ? '<button type="button" data-act="reset" title="Back to the GitHub name and description">Reset</button>' : ""}
+      ${!isNew && p.source === "github" ? '<button type="button" data-act="reset" title="Use the name and description from GitHub again">Reset to GitHub</button>' : ""}
     </div>
-    <p class="form-error"></p>
+    <p class="form-error" role="alert"></p>
   </form>`;
 }
 
@@ -131,18 +149,24 @@ function renderSummary() {
   if (!data) return;
   const visible = data.projects.filter((p) => !p.hidden).length;
   const hidden = data.projects.length - visible;
-  summary.textContent = `${visible} projects` + (isAdmin && hidden ? ` · ${hidden} hidden` : "");
+  let text = `${visible} projects`;
+  if (isAdmin && hidden) text += ` (${hidden} hidden)`;
+  if (query) text = `${grid.querySelectorAll(".proj:not(.editing)").length} of ${visible} projects`;
+  summary.textContent = text;
 }
 
 function render() {
   if (!data) return;
-  const list = data.projects.filter((p) => showHidden || !p.hidden);
+  const list = data.projects.filter((p) => (showHidden || !p.hidden) && matches(p));
   const parts = [];
   if (editingId === "new") parts.push(cardForm(null));
   for (const p of list) parts.push(editingId === p.id ? cardForm(p) : cardView(p));
-  if (!parts.length) parts.push('<article class="card"><h2>No projects yet</h2><p class="desc">Checking for projects…</p></article>');
+  if (!parts.length) {
+    parts.push(query
+      ? `<p class="empty">Nothing matches “${esc(query)}”.</p>`
+      : '<p class="empty">Looking for projects…</p>');
+  }
   grid.innerHTML = parts.join("\n");
-  firstPaint = false;
   renderSummary();
   const input = grid.querySelector("form.editing input");
   if (input) input.focus();
@@ -158,10 +182,10 @@ function renderAdminBar() {
   adminBar.hidden = false;
   adminBar.innerHTML = `
     <span class="owner">Owner mode</span>
-    <button type="button" data-act="add">+ Add project</button>
+    <button type="button" data-act="add" class="primary">Add project</button>
     <label class="toggle"><input type="checkbox" data-act="show-hidden" ${showHidden ? "checked" : ""}/> Show hidden</label>
-    <button type="button" data-act="check">Check for new now</button>
-    <button type="button" data-act="logout">Log out</button>`;
+    <button type="button" data-act="check">Check for new projects</button>
+    <button type="button" data-act="logout" class="quiet">Log out</button>`;
 }
 
 // ---------- owner actions ----------
@@ -274,8 +298,8 @@ async function checkForNew(force = false) {
     setData(res, { fromNetwork: true });
     const n = res.added?.length || 0;
     status.textContent = res.refreshed
-      ? `Checked just now${n ? ` · ${n} new` : " · nothing new"}${res.unchecked ? ` · ${res.unchecked} not reached in time` : ""}.`
-      : `Last checked ${ago(res.refreshedAt)}.`;
+      ? `Checked for new projects just now: ${n ? `${n} new` : "nothing new"}${res.unchecked ? ` (${res.unchecked} not reached in time)` : ""}.`
+      : `Checked for new projects ${ago(res.refreshedAt)}.`;
     if (res.error) status.textContent += ` (${res.error})`;
   } catch (err) {
     status.textContent = `Could not check for new projects: ${err.message || err}`;
@@ -316,6 +340,24 @@ async function start() {
   await loadStored();
   await checkForNew(false);
 }
+
+filter.addEventListener("input", () => {
+  query = filter.value.trim().toLowerCase();
+  render();
+});
+
+document.addEventListener("keydown", (event) => {
+  const typing = /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName);
+  if (event.key === "/" && !typing) {
+    event.preventDefault();
+    filter.focus();
+  } else if (event.key === "Escape" && document.activeElement === filter) {
+    filter.value = "";
+    query = "";
+    render();
+    filter.blur();
+  }
+});
 
 window.addEventListener("hashchange", async () => {
   if (!/admin=/.test(location.hash)) return;

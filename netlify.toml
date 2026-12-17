@@ -1,5 +1,9 @@
 [build]
-  publish = "."
+  publish = "public"
+
+[functions]
+  directory = "netlify/functions"
+  node_bundler = "esbuild"
 
 [[headers]]
   for = "/projects.config.json"
@@ -8,10 +12,5 @@
 
 [[headers]]
   for = "/app.js"
-  [headers.values]
-    Cache-Control = "no-cache"
-
-[[headers]]
-  for = "/admin.js"
   [headers.values]
     Cache-Control = "no-cache"

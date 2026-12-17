@@ -1,0 +1,81 @@
+// POST /api/admin — owner-only edits. Needs "Authorization: Bearer <ADMIN_TOKEN>".
+// Body: { action, ... }
+//   verify                         -> { ok: true }
+//   update { id, patch }           -> edit displayName / description / url / hidden / featured
+//   reset  { id }                  -> drop owner edits for a GitHub project
+//   add    { project }             -> add a manual project (any URL)
+//   delete { id }                  -> remove a manual project (GitHub ones can only be hidden)
+import { randomUUID } from "node:crypto";
+import { loadState, saveState, publicPayload, isAdmin, json } from "../lib/state.mjs";
+
+const FIELDS = ["displayName", "description", "url", "hidden", "featured"];
+
+function cleanPatch(patch) {
+  const out = {};
+  for (const key of FIELDS) {
+    if (!(key in (patch || {}))) continue;
+    const value = patch[key];
+    if (key === "hidden" || key === "featured") out[key] = Boolean(value);
+    else out[key] = String(value ?? "").trim().slice(0, key === "description" ? 1000 : 300);
+  }
+  if ("url" in out) out.url = normalizeUrl(out.url);
+  return out;
+}
+
+function normalizeUrl(url) {
+  const raw = String(url || "").trim();
+  if (!raw) throw new Error("URL is required");
+  const withScheme = /^https?:\/\//i.test(raw) ? raw : `https://${raw}`;
+  const parsed = new URL(withScheme); // throws on garbage
+  if (!/^https?:$/.test(parsed.protocol)) throw new Error("URL must be http(s)");
+  return parsed.toString().replace(/\/$/, "");
+}
+
+export default async (req) => {
+  if (req.method !== "POST") return json({ error: "POST only" }, 405);
+  if (!isAdmin(req)) return json({ error: "unauthorized" }, 401);
+
+  let body;
+  try {
+    body = await req.json();
+  } catch {
+    return json({ error: "bad JSON" }, 400);
+  }
+
+  try {
+    const state = await loadState();
+    const { action, id } = body;
+
+    if (action === "verify") return json({ ok: true });
+
+    if (action === "update") {
+      const patch = cleanPatch(body.patch);
+      const manual = state.manual.find((m) => m.id === id);
+      if (manual) Object.assign(manual, patch);
+      else if (state.discovered[id] || state.overrides[id]) {
+        state.overrides[id] = { ...(state.overrides[id] || {}), ...patch };
+      } else return json({ error: "unknown project" }, 404);
+    } else if (action === "reset") {
+      delete state.overrides[id];
+    } else if (action === "add") {
+      const p = cleanPatch({ hidden: false, featured: false, description: "", ...body.project });
+      if (!p.url) throw new Error("URL is required");
+      if (!p.displayName) p.displayName = new URL(p.url).hostname.split(".")[0];
+      state.manual.push({ id: `manual:${randomUUID()}`, ...p, createdAt: new Date().toISOString() });
+    } else if (action === "delete") {
+      const before = state.manual.length;
+      state.manual = state.manual.filter((m) => m.id !== id);
+      if (state.manual.length === before) return json({ error: "only manual projects can be deleted; hide the others" }, 400);
+      delete state.overrides[id];
+    } else {
+      return json({ error: "unknown action" }, 400);
+    }
+
+    await saveState(state);
+    return json(publicPayload(state, true));
+  } catch (err) {
+    return json({ error: String(err.message || err) }, 400);
+  }
+};
+
+export const config = { path: "/api/admin" };

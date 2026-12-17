@@ -82,6 +82,10 @@
       padding: 14px;
       background: var(--card);
       box-shadow: 0 8px 24px rgba(0, 0, 0, 0.05);
+      position: relative;
+    }
+
+    .card.animate {
       opacity: 0;
       transform: translateY(10px);
       animation: in 500ms ease forwards;
@@ -154,6 +158,74 @@
       font-size: 0.93rem;
     }
 
+    .badge.new {
+      color: #fff;
+      border-color: transparent;
+      background: #2f7a3e;
+    }
+
+    .card.is-new { border-color: #7fb38a; }
+    .card.is-hidden { opacity: 0.5; border-style: dashed; }
+
+    /* Owner-only controls (rendered only in owner mode) */
+    .admin-bar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      align-items: center;
+      margin: 0 0 16px;
+      padding: 8px 12px;
+      border: 1px dashed var(--accent);
+      border-radius: 12px;
+      background: rgba(255, 253, 249, 0.7);
+      font-size: 0.9rem;
+    }
+    .admin-bar[hidden] { display: none; }
+    .admin-bar .owner { font-weight: 700; color: var(--accent); margin-right: 4px; }
+    .admin-bar button, .tools button, .form-row button {
+      appearance: none;
+      border: 1px solid var(--line);
+      background: #fff;
+      color: var(--ink);
+      border-radius: 999px;
+      padding: 5px 11px;
+      cursor: pointer;
+      font: inherit;
+      font-size: 0.85rem;
+    }
+    .admin-bar button:hover, .tools button:hover, .form-row button:hover { border-color: var(--accent); }
+    .toggle { display: inline-flex; gap: 6px; align-items: center; cursor: pointer; }
+
+    .tools {
+      position: absolute;
+      top: 10px;
+      right: 10px;
+      display: flex;
+      gap: 4px;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 120ms ease;
+    }
+    .card:hover .tools, .card:focus-within .tools { opacity: 1; pointer-events: auto; }
+    @media (hover: none) { .tools { opacity: 1; pointer-events: auto; } }
+    .tools button { padding: 3px 9px; font-size: 0.78rem; box-shadow: 0 2px 6px rgba(0,0,0,0.08); }
+    button.danger { color: #a3201b; }
+    button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+
+    form.card.editing { display: flex; flex-direction: column; gap: 8px; }
+    form.card label { display: flex; flex-direction: column; gap: 3px; font-size: 0.82rem; color: var(--muted); }
+    form.card input, form.card textarea {
+      font: inherit;
+      font-size: 0.95rem;
+      color: var(--ink);
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      padding: 6px 8px;
+      background: #fff;
+    }
+    .form-row { display: flex; gap: 6px; flex-wrap: wrap; }
+    .form-error { margin: 0; color: #a3201b; font-size: 0.85rem; min-height: 1em; }
+
     .status {
       margin: 8px 0 0;
       color: var(--muted);
@@ -171,12 +243,11 @@
 <body>
   <main class="wrap">
     <h1>melberg.app projects</h1>
-    <p class="lede">Auto-updated overview from GitHub repositories for hmelberg, with exclusions and overrides from a config file.</p>
+    <p class="lede">Projects on melberg.app and elsewhere.</p>
     <div class="meta">
-      <span id="summary">Loading projects...</span>
-      <button id="refreshButton" type="button">Refresh now</button>
-      <a href="admin.html">Admin</a>
+      <span id="summary">Loading projects…</span>
     </div>
+    <div id="adminBar" class="admin-bar" hidden></div>
     <section id="projectGrid" class="grid"></section>
     <p id="status" class="status"></p>
   </main>

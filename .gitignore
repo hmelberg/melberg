@@ -2,3 +2,4 @@
 
 # Netlify CLI link (site id, per-machine)
 .netlify/
+node_modules/

@@ -68,6 +68,7 @@ export function mergedProjects(state, { includeHidden = false } = {}) {
     const p = {
       ...item,
       ...(state.overrides[item.id] || {}),
+      updatedAt: item.updatedAt || item.createdAt,
       source: "manual",
     };
     p.hostname = hostOf(p.url);
@@ -83,8 +84,11 @@ export function mergedProjects(state, { includeHidden = false } = {}) {
       description: item.description,
       url: item.url,
       aliases: item.aliases || [],
+      repoUrl: item.repoUrl || "",
       locked: Boolean(item.locked),
       firstSeen: item.firstSeen,
+      createdAt: item.createdAt || item.firstSeen,
+      updatedAt: item.updatedAt || item.createdAt || item.firstSeen,
       featured: featuredHosts.has(hostOf(item.url)) || featuredRepos.has(String(item.repo || "").toLowerCase()),
       hidden: false,
       ...o,
@@ -121,9 +125,45 @@ export function json(body, status = 200, extraHeaders = {}) {
   });
 }
 
-export function publicPayload(state, admin) {
+// Visits live apart from the project list so a click never rewrites it.
+//   "clicks"             { [id]: { n, last } }   totals
+//   "visits/YYYY-MM-DD"  [ event, ... ]          one log per day (owner stats)
+export async function loadClicks() {
+  return (await store().get("clicks", { type: "json" })) || {};
+}
+
+export async function addClick(event) {
+  const s = store();
+  const clicks = await loadClicks();
+  const prev = clicks[event.id] || { n: 0 };
+  clicks[event.id] = { n: (prev.n || 0) + 1, last: event.t };
+  const key = `visits/${event.t.slice(0, 10)}`;
+  const day = (await s.get(key, { type: "json" })) || [];
+  day.push(event);
+  await Promise.all([s.setJSON("clicks", clicks), s.setJSON(key, day)]);
+}
+
+export async function loadVisits(days) {
+  const s = store();
+  const keys = [];
+  for (let i = 0; i < days; i++) {
+    keys.push(`visits/${new Date(Date.now() - i * 86400000).toISOString().slice(0, 10)}`);
+  }
+  const chunks = await Promise.all(keys.map((k) => s.get(k, { type: "json" })));
+  return chunks.filter(Boolean).flat();
+}
+
+export async function publicPayload(state, admin) {
+  const clicks = await loadClicks();
+  const settings = { showVisits: false, ...(state.settings || {}) };
+  const withCounts = admin || settings.showVisits;
   return {
-    projects: mergedProjects(state, { includeHidden: admin }),
+    settings,
+    projects: mergedProjects(state, { includeHidden: admin }).map((p) => ({
+      ...p,
+      ...(withCounts ? { clicks: clicks[p.id]?.n || 0 } : {}),
+      ...(admin ? { lastClick: clicks[p.id]?.last || null } : {}),
+    })),
     refreshedAt: state.refreshedAt,
     updatedAt: state.updatedAt,
     admin,

@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="robots" content="noindex" />
+  <title>Visits · melberg.app</title>
+  <meta name="color-scheme" content="light dark" />
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%230b5e4f'/%3E%3Ctext x='16' y='27' font-family='Arial,sans-serif' font-size='28' font-weight='700' fill='white' text-anchor='middle'%3E*%3C/text%3E%3C/svg%3E" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@400..800&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --paper: #f3f5f4; --ink: #15211d; --muted: #5d6b66; --faint: #8d9994;
+      --rule: #d5dcd9; --card: #ffffff; --accent: #0b5e4f; --bar: #2f8a75;
+      --font: "Schibsted Grotesk", "Helvetica Neue", Arial, sans-serif;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --paper: #121816; --ink: #e6ece9; --muted: #9fb0a9; --faint: #6f7f79;
+        --rule: #2b3532; --card: #19211e; --accent: #5cc4a8; --bar: #4fb398;
+      }
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; background: var(--paper); color: var(--ink); font: 16px/1.5 var(--font); -webkit-font-smoothing: antialiased; }
+    .wrap { max-width: 1080px; margin: 0 auto; padding: 48px 24px 72px; }
+    a { color: var(--accent); }
+
+    header { display: flex; flex-wrap: wrap; align-items: end; justify-content: space-between; gap: 12px 24px; padding-bottom: 20px; border-bottom: 1px solid var(--rule); margin-bottom: 24px; }
+    h1 { margin: 0; font-size: clamp(2rem, 6vw, 3rem); font-weight: 800; letter-spacing: -0.03em; line-height: 1; }
+    .back { font-size: 0.9rem; }
+    select { font: inherit; color: var(--ink); background: transparent; border: 1px solid var(--rule); border-radius: 8px; padding: 7px 10px; }
+    select option { background: var(--paper); }
+
+    .totals { display: flex; flex-wrap: wrap; gap: 12px 40px; margin: 0 0 28px; }
+    .total b { display: block; font-size: 2.2rem; font-weight: 700; line-height: 1.1; letter-spacing: -0.02em; }
+    .total span { color: var(--muted); font-size: 0.9rem; }
+
+    .panel { background: var(--card); border: 1px solid var(--rule); border-radius: 12px; padding: 18px 20px; }
+    .panel h2 { margin: 0 0 12px; font-size: 1rem; font-weight: 600; }
+    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 16px; margin-top: 16px; }
+
+    /* visits per day: one series, bars on a shared baseline */
+    .days { display: flex; align-items: flex-end; gap: 2px; height: 140px; border-bottom: 1px solid var(--rule); }
+    .day { flex: 1; height: 100%; display: flex; align-items: flex-end; position: relative; cursor: default; }
+    .day i { display: block; width: 100%; background: var(--bar); border-radius: 4px 4px 0 0; min-height: 0; }
+    .day:hover i { background: var(--accent); }
+    .day .tip { display: none; position: absolute; bottom: calc(100% + 6px); left: 50%; transform: translateX(-50%); white-space: nowrap; background: var(--ink); color: var(--paper); font-size: 0.78rem; padding: 3px 8px; border-radius: 6px; z-index: 2; }
+    .day:hover .tip { display: block; }
+    .day:nth-child(-n+4) .tip { left: 0; transform: none; }
+    .day:nth-last-child(-n+4) .tip { left: auto; right: 0; transform: none; }
+    .axis { display: flex; justify-content: space-between; color: var(--faint); font-size: 0.78rem; margin-top: 4px; }
+
+    /* ranked lists */
+    .rank { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+    .rank li { display: grid; grid-template-columns: minmax(0, 1fr) 3ch; gap: 4px 10px; align-items: center; font-size: 0.92rem; }
+    .rank .label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .rank .label small { color: var(--faint); margin-left: 6px; }
+    .rank .n { text-align: right; font-variant-numeric: tabular-nums; color: var(--muted); }
+    .rank .bar { grid-column: 1 / -1; height: 6px; background: var(--rule); border-radius: 3px; overflow: hidden; }
+    .rank .bar i { display: block; height: 100%; background: var(--bar); border-radius: 3px; }
+    .rank .none { color: var(--faint); }
+
+    table { width: 100%; border-collapse: collapse; font-size: 0.9rem; }
+    th { text-align: left; font-weight: 600; color: var(--muted); padding: 6px 10px 6px 0; border-bottom: 1px solid var(--rule); }
+    td { padding: 6px 10px 6px 0; border-bottom: 1px solid var(--rule); vertical-align: top; }
+    td.when { color: var(--muted); white-space: nowrap; font-variant-numeric: tabular-nums; }
+    .scroll { overflow-x: auto; }
+
+    .msg { color: var(--muted); }
+  </style>
+</head>
+<body>
+  <main class="wrap">
+    <header>
+      <div>
+        <h1>Visits</h1>
+        <a class="back" href="/">Back to projects</a>
+      </div>
+      <label>Period
+        <select id="days">
+          <option value="7">Last 7 days</option>
+          <option value="30" selected>Last 30 days</option>
+          <option value="90">Last 90 days</option>
+          <option value="365">Last year</option>
+        </select>
+      </label>
+    </header>
+    <div id="out"><p class="msg">Loading…</p></div>
+  </main>
+  <script type="module" src="stats.js"></script>
+</body>
+</html>

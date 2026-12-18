@@ -87,10 +87,24 @@
     }
     .lede #summary { color: var(--ink); }
 
+    .controls { display: flex; gap: 10px; align-items: center; }
     .search {
       position: relative;
-      width: min(280px, 100%);
+      width: min(240px, 100%);
     }
+    .sort { display: flex; align-items: center; gap: 6px; font-size: 0.9rem; color: var(--muted); }
+    .sort select {
+      font: inherit;
+      font-size: 0.95rem;
+      color: var(--ink);
+      background: transparent;
+      border: 1px solid var(--rule);
+      border-radius: 8px;
+      padding: 9px 10px;
+      cursor: pointer;
+    }
+    .sort select:focus { outline: none; border-color: var(--accent); }
+    .sort option { background: var(--paper); color: var(--ink); }
     .search input {
       width: 100%;
       font: inherit;
@@ -121,7 +135,8 @@
     @media (max-width: 640px) {
       .wrap { padding-top: 36px; }
       header { grid-template-columns: 1fr; }
-      .search { width: 100%; }
+      .controls { flex-wrap: wrap; }
+      .search { flex: 1 1 180px; }
     }
 
     /* ---------- owner bar ---------- */
@@ -139,6 +154,7 @@
     .admin-bar[hidden] { display: none; }
     .admin-bar .owner { font-weight: 700; color: var(--accent); margin-right: 6px; }
     .admin-bar .quiet { margin-left: auto; }
+    .bar-link { color: var(--accent); font-size: 0.85rem; padding: 5px 4px; }
 
     button {
       font: inherit;
@@ -166,6 +182,8 @@
 
     .proj {
       position: relative;
+      display: flex;
+      flex-direction: column;
       padding: 16px 18px 18px;
       background: var(--card);
       border: 1px solid var(--rule);
@@ -224,6 +242,28 @@
       overflow: hidden;
     }
     .desc-empty { font-style: italic; color: var(--faint); }
+    .card-foot { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: auto; padding-top: 12px; min-height: 26px; }
+    .note { font-size: 0.8rem; color: var(--faint); }
+    .repo-link {
+      position: relative;
+      z-index: 2; /* above the card-wide link */
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      margin-left: auto;
+      font-size: 0.8rem;
+      color: var(--muted);
+      text-decoration: none;
+      border: 1px solid var(--rule);
+      border-radius: 6px;
+      padding: 3px 8px;
+      background: var(--card);
+    }
+    .repo-link:hover { color: var(--ink); border-color: var(--ink); }
+    .repo-link:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+    .opt { color: var(--faint); }
+    .toggle { display: inline-flex; gap: 6px; align-items: center; cursor: pointer; }
+    .toggle input { accent-color: var(--accent); }
 
     .tag {
       font-size: 0.72rem;
@@ -237,7 +277,6 @@
       top: -2px;
     }
     .tag-pin { color: var(--accent); border-color: var(--accent); }
-    .tag-new { color: var(--paper); background: var(--accent); border-color: var(--accent); }
 
     .section-head {
       grid-column: 1 / -1;
@@ -317,10 +356,20 @@
         <h1><span class="wild">*</span>.melberg.app</h1>
         <p class="lede"><span id="summary">Projects</span> on melberg.app and elsewhere.</p>
       </div>
-      <label class="search">
-        <input id="filter" type="search" placeholder="Filter projects" aria-label="Filter projects" autocomplete="off" />
-        <kbd>/</kbd>
-      </label>
+      <div class="controls">
+        <label class="search">
+          <input id="filter" type="search" placeholder="Filter projects" aria-label="Filter projects" autocomplete="off" />
+          <kbd>/</kbd>
+        </label>
+        <label class="sort">Sort
+          <select id="sort">
+            <option value="name">Name</option>
+            <option value="updated">Recently updated</option>
+            <option value="newest">Newest</option>
+            <option value="visits">Most visited</option>
+          </select>
+        </label>
+      </div>
     </header>
     <div id="adminBar" class="admin-bar" hidden></div>
     <section id="projectGrid" class="list"></section>

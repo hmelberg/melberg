@@ -33,6 +33,20 @@ the bottom (owner only), each with an Unhide button. Edits are kept apart from w
 GitHub reports, so a refresh never overwrites them; "Reset" in the edit form drops them.
 Manual projects can have any URL.
 
+## Sorting, visits and stats
+
+- Visitors can sort by Name, Recently updated (last deploy or push) and Newest (created).
+  Pinned projects stay first.
+- Opening a project sends a beacon to `/api/click` (owner clicks are not counted). Stored in
+  Blobs: totals in `clicks`, and a daily log in `visits/YYYY-MM-DD` with time, country/city
+  (Netlify geo), device, browser, OS, language and referring site. No IP address or full
+  user-agent string is kept.
+- Owner mode shows visit counts on cards and has the "Show visit counts to visitors" setting
+  (off by default; when on, visitors also get the Most visited sort).
+- `/stats.html` (owner only) shows visits per day, per project, countries, referrers, devices,
+  browsers, operating systems and the latest 50 visits.
+- Public GitHub repos get a "Code" button on the card; set or change it in the edit form.
+
 ## Config (`public/projects.config.json`)
 
 `githubUser`, `baseDomain`, `excludeRepos`, `excludeHosts`, `featuredHosts`, `featuredRepos`,

@@ -13,13 +13,15 @@ const summary = document.getElementById("summary");
 const status = document.getElementById("status");
 const adminBar = document.getElementById("adminBar");
 const filter = document.getElementById("filter");
+const sortSelect = document.getElementById("sort");
+const SORT_KEY = "melberg_sort";
 
 let token = localStorage.getItem(TOKEN_KEY) || "";
 let isAdmin = false;
 let data = null; // { projects, refreshedAt, updatedAt }
 let editingId = null; // id of card being edited, "new" for the add form
-let highlight = new Set();
 let query = "";
+let sortBy = localStorage.getItem(SORT_KEY) || "name";
 
 // ---------- helpers ----------
 function esc(value) {
@@ -69,8 +71,8 @@ function readCache() {
 }
 
 function setData(next, { fromNetwork = false } = {}) {
-  const changed = JSON.stringify(next.projects) !== JSON.stringify(data?.projects);
-  data = { projects: next.projects, refreshedAt: next.refreshedAt, updatedAt: next.updatedAt };
+  const changed = JSON.stringify([next.projects, next.settings]) !== JSON.stringify([data?.projects, data?.settings]);
+  data = { projects: next.projects, settings: next.settings || {}, refreshedAt: next.refreshedAt, updatedAt: next.updatedAt };
   if (fromNetwork) localStorage.setItem(cacheKey(), JSON.stringify(data));
   if (changed) render();
   else renderSummary();
@@ -93,15 +95,60 @@ function matches(p) {
   return query.split(/\s+/).every((w) => hay.includes(w));
 }
 
+const SORTS = {
+  name: (a, b) => String(a.displayName).localeCompare(String(b.displayName), "nb", { sensitivity: "base" }),
+  newest: (a, b) => String(b.createdAt || "").localeCompare(String(a.createdAt || "")),
+  updated: (a, b) => String(b.updatedAt || "").localeCompare(String(a.updatedAt || "")),
+  visits: (a, b) => (b.clicks || 0) - (a.clicks || 0),
+};
+
+function sorted(list) {
+  const by = SORTS[sortBy] || SORTS.name;
+  return [...list].sort((a, b) => {
+    if (Boolean(a.featured) !== Boolean(b.featured)) return a.featured ? -1 : 1;
+    return by(a, b) || SORTS.name(a, b);
+  });
+}
+
+function shortDate(iso) {
+  if (!iso) return "";
+  return new Date(iso).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
+}
+
+// What the current sort is based on, shown quietly at the bottom of each card.
+function visitsAllowed() {
+  return isAdmin || Boolean(data?.settings?.showVisits);
+}
+
+// Quiet line at the bottom of a card: the date the sort uses, and visit counts when shown.
+function sortNote(p) {
+  const parts = [];
+  if (sortBy === "newest" && p.createdAt) parts.push(`Created ${shortDate(p.createdAt)}`);
+  if (sortBy === "updated" && p.updatedAt) parts.push(`Updated ${shortDate(p.updatedAt)}`);
+  if (visitsAllowed() && typeof p.clicks === "number") {
+    let visits = `${p.clicks} ${p.clicks === 1 ? "visit" : "visits"}`;
+    if (isAdmin && p.lastClick) visits += `, last ${ago(p.lastClick)}`;
+    parts.push(visits);
+  }
+  return parts.join(". ");
+}
+
+function syncSortOptions() {
+  const option = sortSelect.querySelector('option[value="visits"]');
+  option.hidden = option.disabled = !visitsAllowed();
+  if (!visitsAllowed() && sortBy === "visits") sortBy = "name";
+  sortSelect.value = SORTS[sortBy] ? sortBy : "name";
+}
+
+const GITHUB_ICON = '<svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path fill="currentColor" d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>';
+
 function cardView(p) {
   const classes = ["proj"];
   if (p.featured) classes.push("pinned");
   if (p.hidden) classes.push("is-hidden");
-  if (highlight.has(p.id)) classes.push("is-new");
 
   const tags = [
     p.featured ? '<span class="tag tag-pin" title="Pinned to the top">Pinned</span>' : "",
-    highlight.has(p.id) ? '<span class="tag tag-new">New</span>' : "",
     p.locked ? '<span class="tag" title="Needs a password">Password</span>' : "",
   ].join("");
 
@@ -128,6 +175,10 @@ function cardView(p) {
     <h2><a class="proj-link" href="${esc(p.url)}" target="_blank" rel="noopener noreferrer">${esc(p.displayName)}</a>${tags}</h2>
     <p class="host">${hostMarkup(p)}<span class="go" aria-hidden="true">↗</span></p>
     ${desc}
+    ${sortNote(p) || p.repoUrl ? `<div class="card-foot">
+      <span class="note">${esc(sortNote(p))}</span>
+      ${p.repoUrl ? `<a class="repo-link" href="${esc(p.repoUrl)}" target="_blank" rel="noopener noreferrer" title="Source code on GitHub">${GITHUB_ICON}<span>Code</span></a>` : ""}
+    </div>` : ""}
     ${tools}
   </article>`;
 }
@@ -139,6 +190,7 @@ function cardForm(p) {
     <h2>${isNew ? "Add a project" : `Edit ${esc(p.displayName)}`}</h2>
     <label>Name<input name="displayName" value="${esc(p.displayName)}" placeholder="Shown as the title" /></label>
     <label>Address<input name="url" value="${esc(p.url)}" placeholder="https://example.com" required /></label>
+    <label>Source code link <span class="opt">(optional, shown as a GitHub button)</span><input name="repoUrl" value="${esc(p.repoUrl || "")}" placeholder="https://github.com/…" /></label>
     <label>Description<textarea name="description" rows="3" placeholder="One or two sentences">${esc(p.description)}</textarea></label>
     <div class="form-row">
       <button type="submit" class="primary">${isNew ? "Add project" : "Save changes"}</button>
@@ -161,9 +213,12 @@ function renderSummary() {
 
 function render() {
   if (!data) return;
-  const shown = data.projects.filter((p) => !p.hidden && matches(p));
+  syncSortOptions();
+  const visitsBox = adminBar.querySelector('[data-act="show-visits"]');
+  if (visitsBox) visitsBox.checked = Boolean(data.settings?.showVisits);
+  const shown = sorted(data.projects.filter((p) => !p.hidden && matches(p)));
   // Owner only: hidden projects, greyed, in their own section at the bottom.
-  const hidden = isAdmin ? data.projects.filter((p) => p.hidden && matches(p)) : [];
+  const hidden = isAdmin ? sorted(data.projects.filter((p) => p.hidden && matches(p))) : [];
   const card = (p) => (editingId === p.id ? cardForm(p) : cardView(p));
   const parts = [];
   if (editingId === "new") parts.push(cardForm(null));
@@ -195,6 +250,8 @@ function renderAdminBar() {
     <span class="owner">Owner mode</span>
     <button type="button" data-act="add" class="primary">Add project</button>
     <button type="button" data-act="check">Check for new projects</button>
+    <label class="toggle"><input type="checkbox" data-act="show-visits" ${data?.settings?.showVisits ? "checked" : ""}/> Show visit counts to visitors</label>
+    <a class="bar-link" href="/stats.html">Visit stats</a>
     <button type="button" data-act="logout" class="quiet">Log out</button>`;
 }
 
@@ -273,6 +330,12 @@ adminBar.addEventListener("click", async (event) => {
   if (act === "add") {
     editingId = "new";
     render();
+  } else if (act === "show-visits") {
+    try {
+      await adminAction({ action: "settings", settings: { showVisits: el.checked } });
+    } catch (err) {
+      status.textContent = String(err.message || err);
+    }
   } else if (act === "check") {
     await checkForNew(true);
   } else if (act === "logout") {
@@ -299,8 +362,6 @@ async function checkForNew(force = false) {
   status.textContent = "Checking for new projects…";
   try {
     const res = await api(`/api/refresh${force ? "?force" : ""}`, { method: "POST" });
-    // Mark newly found projects, except on the very first fill of an empty list.
-    if (data?.projects.length) for (const id of res.added || []) highlight.add(id);
     setData(res, { fromNetwork: true });
     const n = res.added?.length || 0;
     status.textContent = res.refreshed
@@ -346,6 +407,24 @@ async function start() {
   await loadStored();
   await checkForNew(false);
 }
+
+sortSelect.addEventListener("change", () => {
+  sortBy = sortSelect.value;
+  localStorage.setItem(SORT_KEY, sortBy);
+  render();
+});
+
+// Count a visit when a project is opened (left or middle click). Owner visits are not counted.
+function countVisit(event) {
+  const link = event.target.closest(".proj-link");
+  if (!link || isAdmin || (event.type === "auxclick" && event.button !== 1)) return;
+  const id = link.closest("[data-id]")?.dataset.id;
+  if (!id) return;
+  const body = JSON.stringify({ id, ref: document.referrer, lang: navigator.language });
+  navigator.sendBeacon("/api/click", new Blob([body], { type: "application/json" }));
+}
+grid.addEventListener("click", countVisit);
+grid.addEventListener("auxclick", countVisit);
 
 filter.addEventListener("input", () => {
   query = filter.value.trim().toLowerCase();

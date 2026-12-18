@@ -4,11 +4,12 @@
 //   update { id, patch }           -> edit displayName / description / url / hidden / featured
 //   reset  { id }                  -> drop owner edits for a GitHub project
 //   add    { project }             -> add a manual project (any URL)
-//   delete { id }                  -> remove a manual project (GitHub ones can only be hidden)
+//   delete { id }                  -> remove a manual project (found ones can only be hidden)
+//   settings { settings }          -> { showVisits }: show visit counts to visitors
 import { randomUUID } from "node:crypto";
 import { loadState, saveState, publicPayload, isAdmin, json } from "../lib/state.mjs";
 
-const FIELDS = ["displayName", "description", "url", "hidden", "featured"];
+const FIELDS = ["displayName", "description", "url", "repoUrl", "hidden", "featured"];
 
 function cleanPatch(patch) {
   const out = {};
@@ -19,6 +20,7 @@ function cleanPatch(patch) {
     else out[key] = String(value ?? "").trim().slice(0, key === "description" ? 1000 : 300);
   }
   if ("url" in out) out.url = normalizeUrl(out.url);
+  if ("repoUrl" in out && out.repoUrl) out.repoUrl = normalizeUrl(out.repoUrl);
   return out;
 }
 
@@ -55,6 +57,8 @@ export default async (req) => {
       else if (state.discovered[id] || state.overrides[id]) {
         state.overrides[id] = { ...(state.overrides[id] || {}), ...patch };
       } else return json({ error: "unknown project" }, 404);
+    } else if (action === "settings") {
+      state.settings = { ...(state.settings || {}), showVisits: Boolean(body.settings?.showVisits) };
     } else if (action === "reset") {
       delete state.overrides[id];
     } else if (action === "add") {
@@ -72,7 +76,7 @@ export default async (req) => {
     }
 
     await saveState(state);
-    return json(publicPayload(state, true));
+    return json(await publicPayload(state, true));
   } catch (err) {
     return json({ error: String(err.message || err) }, 400);
   }

@@ -132,7 +132,7 @@ export default async (req) => {
   const lockedUntil = state.refreshLockUntil ? Date.parse(state.refreshLockUntil) : 0;
   const now = Date.now();
   if ((!force && now - last < MIN_INTERVAL_MS) || now < lockedUntil) {
-    return json({ ...publicPayload(state, admin), refreshed: false });
+    return json({ ...await publicPayload(state, admin), refreshed: false });
   }
 
   state.refreshLockUntil = new Date(now + LOCK_MS).toISOString();
@@ -154,6 +154,8 @@ export default async (req) => {
   if (sitesResult.status === "rejected") errors.push(String(sitesResult.reason?.message || sitesResult.reason));
   if (reposResult.status === "rejected") errors.push(String(reposResult.reason?.message || reposResult.reason));
   const repoDescriptions = new Map((repos || []).map((r) => [r.name.toLowerCase(), r.description || ""]));
+  // Public repos only: a link to a private repo would just give visitors a 404.
+  const publicRepoUrls = new Map((repos || []).map((r) => [r.html_url.toLowerCase(), r.html_url]));
 
   const candidates = [];
   const claimedHosts = new Set();
@@ -168,13 +170,17 @@ export default async (req) => {
     const primary = (own.includes(domains[0]) ? domains[0] : own[0]) || domains[0];
     if (domains.some((d) => excludeHosts.has(d))) continue;
     domains.forEach((d) => claimedHosts.add(d));
-    const repo = (site.build_settings?.repo_url || "").split("/").pop()?.replace(/\.git$/, "") || "";
+    const repoUrlRaw = (site.build_settings?.repo_url || "").replace(/\.git$/, "");
+    const repo = repoUrlRaw.split("/").pop() || "";
     candidates.push({
       id: `netlify:${site.id}`,
       source: "netlify",
       repo,
       host: primary,
       aliases: domains.filter((d) => d !== primary),
+      repoUrl: publicRepoUrls.get(repoUrlRaw.toLowerCase()) || "",
+      createdAt: site.created_at,
+      updatedAt: site.published_deploy?.published_at || site.updated_at,
       name: nameFromHost(primary, baseDomain),
       description: repoDescriptions.get(repo.toLowerCase()) || "",
     });
@@ -191,6 +197,9 @@ export default async (req) => {
       repo: r.name,
       host,
       aliases: [],
+      repoUrl: r.html_url,
+      createdAt: r.created_at,
+      updatedAt: r.pushed_at || r.updated_at,
       name: titleCase(r.name),
       description: r.description || "",
     });
@@ -232,6 +241,9 @@ export default async (req) => {
         locked,
         url: `https://${c.host}`,
         aliases: c.aliases,
+        repoUrl: c.repoUrl,
+        createdAt: c.createdAt,
+        updatedAt: c.updatedAt,
         firstSeen: prev?.firstSeen || stamp,
         fails: 0,
       };
@@ -258,7 +270,7 @@ export default async (req) => {
 
   const unchecked = results.filter((r) => r === null).length;
   return json({
-    ...publicPayload(state, admin),
+    ...await publicPayload(state, admin),
     refreshed: true,
     added,
     unchecked,

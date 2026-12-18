@@ -8,10 +8,16 @@ Overview page for projects on `*.melberg.app` (and anywhere else), hosted on Net
 - The list is stored in **Netlify Blobs** (store `melberg`, key `state`), so the page shows it at once:
   1. the browser paints its own cached copy (localStorage) immediately,
   2. then reads the stored list from `GET /api/projects` (one fast read),
-  3. then calls `POST /api/refresh`, which looks for new projects: it fetches the GitHub repos of
-     `githubUser` and checks which `<repo>.melberg.app` subdomains answer. The server does this at
-     most every 10 minutes; other calls just return the stored list.
-- A project found on GitHub drops out after failing the check twice in a row.
+  3. then calls `POST /api/refresh`, which looks for new projects. The server does this at most
+     every 10 minutes; other calls just return the stored list. Sources:
+     - **Netlify sites** with a custom domain (needs env `NETLIFY_API_TOKEN`, a personal access
+       token). One entry per site; the main address is the site's melberg.app domain, other
+       domains are aliases (searchable).
+     - **Public GitHub repos** of `githubUser` whose `<repo>.melberg.app` answers and that are not
+       already a Netlify site.
+     Each address is fetched to check it is up and to read the page's description (or title).
+     Netlify password-protected sites get a "Password" tag.
+- A found project drops out after failing the check twice in a row.
 
 ## Owner mode
 

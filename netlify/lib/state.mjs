@@ -82,11 +82,13 @@ export function mergedProjects(state, { includeHidden = false } = {}) {
       displayName: item.displayName,
       description: item.description,
       url: item.url,
+      aliases: item.aliases || [],
+      locked: Boolean(item.locked),
       firstSeen: item.firstSeen,
-      featured: featuredHosts.has(hostOf(item.url)) || featuredRepos.has(item.repo.toLowerCase()),
+      featured: featuredHosts.has(hostOf(item.url)) || featuredRepos.has(String(item.repo || "").toLowerCase()),
       hidden: false,
       ...o,
-      source: "github",
+      source: item.source || "github",
     };
     p.hostname = hostOf(p.url);
     // A manual entry for the same host wins.

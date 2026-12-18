@@ -91,7 +91,7 @@ function hostMarkup(p) {
 
 function matches(p) {
   if (!query) return true;
-  const hay = `${p.displayName} ${p.hostname} ${p.description}`.toLowerCase();
+  const hay = `${p.displayName} ${p.hostname} ${(p.aliases || []).join(" ")} ${p.description}`.toLowerCase();
   return query.split(/\s+/).every((w) => hay.includes(w));
 }
 
@@ -104,6 +104,7 @@ function cardView(p) {
   const tags = [
     p.featured ? '<span class="tag tag-pin" title="Pinned to the top">Pinned</span>' : "",
     highlight.has(p.id) ? '<span class="tag tag-new">New</span>' : "",
+    p.locked ? '<span class="tag" title="Needs a password">Password</span>' : "",
     p.hidden ? '<span class="tag">Hidden</span>' : "",
   ].join("");
 
@@ -139,7 +140,7 @@ function cardForm(p) {
     <div class="form-row">
       <button type="submit" class="primary">${isNew ? "Add project" : "Save changes"}</button>
       <button type="button" data-act="cancel">Cancel</button>
-      ${!isNew && p.source === "github" ? '<button type="button" data-act="reset" title="Use the name and description from GitHub again">Reset to GitHub</button>' : ""}
+      ${!isNew && p.source !== "manual" ? '<button type="button" data-act="reset" title="Use the name and description found automatically">Reset</button>' : ""}
     </div>
     <p class="form-error" role="alert"></p>
   </form>`;

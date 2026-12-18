@@ -9,7 +9,7 @@
 import { randomUUID } from "node:crypto";
 import { loadState, saveState, publicPayload, isAdmin, json } from "../lib/state.mjs";
 
-const FIELDS = ["displayName", "description", "url", "repoUrl", "hidden", "featured"];
+const FIELDS = ["displayName", "description", "url", "repoUrl", "category", "keywords", "hidden", "featured"];
 
 function cleanPatch(patch) {
   const out = {};
@@ -17,11 +17,24 @@ function cleanPatch(patch) {
     if (!(key in (patch || {}))) continue;
     const value = patch[key];
     if (key === "hidden" || key === "featured") out[key] = Boolean(value);
+    else if (key === "keywords") out[key] = cleanKeywords(value);
+    else if (key === "category") out[key] = String(value ?? "").trim().replace(/\s+/g, " ").slice(0, 40);
     else out[key] = String(value ?? "").trim().slice(0, key === "description" ? 1000 : 300);
   }
   if ("url" in out) out.url = normalizeUrl(out.url);
   if ("repoUrl" in out && out.repoUrl) out.repoUrl = normalizeUrl(out.repoUrl);
   return out;
+}
+
+// "Stata, microdata ,  health data" -> ["stata", "microdata", "health data"]
+function cleanKeywords(value) {
+  const list = Array.isArray(value) ? value : String(value ?? "").split(",");
+  const seen = new Set();
+  for (const k of list) {
+    const word = String(k).trim().toLowerCase().replace(/\s+/g, " ").slice(0, 30);
+    if (word) seen.add(word);
+  }
+  return [...seen].slice(0, 12);
 }
 
 function normalizeUrl(url) {

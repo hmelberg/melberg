@@ -45,6 +45,9 @@ Manual projects can have any URL.
   (off by default; when on, visitors also get the Most visited sort).
 - `/stats.html` (owner only) shows visits per day, per project, countries, referrers, devices,
   browsers, operating systems and the latest 50 visits.
+- Categories (one per project, e.g. Software, Papers) show as filter buttons; keywords show as
+  chips that filter on click. Both are set in the edit form and searchable. Filtered views have
+  shareable URLs: `?c=Papers`, `?k=microdata`.
 - Public GitHub repos get a "Code" button on the card; set or change it in the edit form.
 
 ## Config (`public/projects.config.json`)

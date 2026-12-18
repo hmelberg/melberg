@@ -262,6 +262,37 @@
     .repo-link:hover { color: var(--ink); border-color: var(--ink); }
     .repo-link:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
     .opt { color: var(--faint); }
+
+    /* categories and keywords */
+    .cats { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 0 0 18px; }
+    .cats[hidden] { display: none; }
+    .cats button {
+      font-size: 0.92rem;
+      padding: 6px 14px;
+      border-radius: 999px;
+      background: transparent;
+    }
+    .cats button span { color: var(--faint); margin-left: 3px; }
+    .cats button[aria-pressed="true"] { background: var(--ink); border-color: var(--ink); color: var(--paper); }
+    .cats button[aria-pressed="true"] span { color: inherit; opacity: 0.7; }
+    .kw-active { display: inline-flex; align-items: center; gap: 6px; font-size: 0.9rem; color: var(--muted); margin-left: 6px; }
+    .kw-active b { color: var(--accent); font-weight: 600; }
+    .kw-active button { padding: 0 8px; border-radius: 999px; font-size: 1rem; line-height: 1.5; }
+
+    .cat { margin: 0 0 2px; font-size: 0.78rem; color: var(--faint); }
+    .kws { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; position: relative; z-index: 2; }
+    .kw {
+      font-size: 0.78rem;
+      padding: 1px 9px;
+      border-radius: 999px;
+      color: var(--accent);
+      background: var(--accent-soft);
+      border-color: transparent;
+    }
+    .kw:hover, .kw.on { border-color: var(--accent); }
+    .kw-pick { margin: -2px 0 0; font-size: 0.8rem; color: var(--faint); display: flex; flex-wrap: wrap; gap: 5px; align-items: center; }
+    .two { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+    @media (max-width: 420px) { .two { grid-template-columns: 1fr; } }
     .toggle { display: inline-flex; gap: 6px; align-items: center; cursor: pointer; }
     .toggle input { accent-color: var(--accent); }
 
@@ -317,6 +348,9 @@
       border-color: var(--accent);
     }
     form.editing:hover { transform: none; }
+    form.editing > *, .two > * { min-width: 0; }
+    form.editing input, form.editing textarea { width: 100%; }
+    @media (min-width: 760px) { form.editing { grid-column: span 2; } }
     form.editing h2 { font-size: 1.1rem; }
     form.editing label { display: grid; gap: 3px; font-size: 0.82rem; color: var(--muted); }
     form.editing input, form.editing textarea {
@@ -333,7 +367,8 @@
     .form-error { margin: 0; color: var(--warn); font-size: 0.85rem; }
     .form-error:empty { display: none; }
 
-    .empty { margin: 0; padding: 14px 0; color: var(--muted); }
+    .empty { margin: 0; padding: 14px 0; color: var(--muted); grid-column: 1 / -1; }
+    .empty button { margin-left: 8px; }
 
     footer {
       margin-top: 40px;
@@ -372,6 +407,7 @@
       </div>
     </header>
     <div id="adminBar" class="admin-bar" hidden></div>
+    <nav id="cats" class="cats" aria-label="Categories" hidden></nav>
     <section id="projectGrid" class="list"></section>
     <footer>
       <p id="status"></p>

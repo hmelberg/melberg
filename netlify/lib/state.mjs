@@ -66,6 +66,8 @@ export function mergedProjects(state, { includeHidden = false } = {}) {
 
   for (const item of state.manual || []) {
     const p = {
+      category: "",
+      keywords: [],
       ...item,
       ...(state.overrides[item.id] || {}),
       updatedAt: item.updatedAt || item.createdAt,
@@ -85,6 +87,8 @@ export function mergedProjects(state, { includeHidden = false } = {}) {
       url: item.url,
       aliases: item.aliases || [],
       repoUrl: item.repoUrl || "",
+      category: "",
+      keywords: [],
       locked: Boolean(item.locked),
       firstSeen: item.firstSeen,
       createdAt: item.createdAt || item.firstSeen,

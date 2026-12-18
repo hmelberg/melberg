@@ -13,6 +13,7 @@ const summary = document.getElementById("summary");
 const status = document.getElementById("status");
 const adminBar = document.getElementById("adminBar");
 const filter = document.getElementById("filter");
+const catsBar = document.getElementById("cats");
 const sortSelect = document.getElementById("sort");
 const SORT_KEY = "melberg_sort";
 
@@ -21,6 +22,11 @@ let isAdmin = false;
 let data = null; // { projects, refreshedAt, updatedAt }
 let editingId = null; // id of card being edited, "new" for the add form
 let query = "";
+// Category and keyword filters live in the URL (?c=Papers&k=stata) so a filtered view can be shared.
+const params = new URLSearchParams(location.search);
+let activeCategory = params.get("c") || "";
+let activeKeyword = (params.get("k") || "").toLowerCase();
+const NO_CATEGORY = "__none";
 let sortBy = localStorage.getItem(SORT_KEY) || "name";
 
 // ---------- helpers ----------
@@ -90,9 +96,60 @@ function hostMarkup(p) {
 }
 
 function matches(p) {
+  if (activeCategory === NO_CATEGORY ? p.category : activeCategory && p.category !== activeCategory) return false;
+  if (activeKeyword && !(p.keywords || []).includes(activeKeyword)) return false;
   if (!query) return true;
-  const hay = `${p.displayName} ${p.hostname} ${(p.aliases || []).join(" ")} ${p.description}`.toLowerCase();
+  const hay = [p.displayName, p.hostname, ...(p.aliases || []), p.description, p.category, ...(p.keywords || [])]
+    .join(" ")
+    .toLowerCase();
   return query.split(/\s+/).every((w) => hay.includes(w));
+}
+
+function filtersActive() {
+  return Boolean(query || activeCategory || activeKeyword);
+}
+
+function setFilterUrl() {
+  const next = new URLSearchParams();
+  if (activeCategory) next.set("c", activeCategory);
+  if (activeKeyword) next.set("k", activeKeyword);
+  const qs = next.toString();
+  history.replaceState(null, "", location.pathname + (qs ? `?${qs}` : "") + location.hash);
+}
+
+function categoriesInUse() {
+  const counts = new Map();
+  for (const p of data.projects) if (!p.hidden && p.category) counts.set(p.category, (counts.get(p.category) || 0) + 1);
+  return [...counts.entries()].sort((a, b) => a[0].localeCompare(b[0], "nb"));
+}
+
+function renderCategories() {
+  const visible = data.projects.filter((p) => !p.hidden);
+  const cats = categoriesInUse();
+  const uncategorized = visible.filter((p) => !p.category).length;
+  const button = (value, label, n) =>
+    `<button type="button" data-cat="${esc(value)}" aria-pressed="${activeCategory === value}">${esc(label)} <span>${n}</span></button>`;
+  const parts = [];
+  if (cats.length || isAdmin) {
+    parts.push(button("", "All", visible.length));
+    for (const [name, n] of cats) parts.push(button(name, name, n));
+    if (isAdmin && uncategorized && cats.length) parts.push(button(NO_CATEGORY, "No category", uncategorized));
+  }
+  if (activeKeyword) {
+    parts.push(`<span class="kw-active">Keyword <b>${esc(activeKeyword)}</b><button type="button" data-clear-kw aria-label="Show all keywords">×</button></span>`);
+  }
+  catsBar.innerHTML = parts.join("");
+  catsBar.hidden = !parts.length;
+}
+
+function knownValues() {
+  const cats = new Set(["Software", "Papers"]);
+  const kws = new Set();
+  for (const p of data?.projects || []) {
+    if (p.category) cats.add(p.category);
+    for (const k of p.keywords || []) kws.add(k);
+  }
+  return { cats: [...cats].sort(), kws: [...kws].sort() };
 }
 
 const SORTS = {
@@ -172,9 +229,11 @@ function cardView(p) {
     : isAdmin ? '<p class="desc desc-empty">No description yet</p>' : "";
 
   return `<article class="${classes.join(" ")}" data-id="${esc(p.id)}">
+    ${p.category && !activeCategory ? `<p class="cat">${esc(p.category)}</p>` : ""}
     <h2><a class="proj-link" href="${esc(p.url)}" target="_blank" rel="noopener noreferrer">${esc(p.displayName)}</a>${tags}</h2>
     <p class="host">${hostMarkup(p)}<span class="go" aria-hidden="true">↗</span></p>
     ${desc}
+    ${(p.keywords || []).length ? `<div class="kws">${p.keywords.map((k) => `<button type="button" class="kw${k === activeKeyword ? " on" : ""}" data-kw="${esc(k)}" title="All projects with this keyword">${esc(k)}</button>`).join("")}</div>` : ""}
     ${sortNote(p) || p.repoUrl ? `<div class="card-foot">
       <span class="note">${esc(sortNote(p))}</span>
       ${p.repoUrl ? `<a class="repo-link" href="${esc(p.repoUrl)}" target="_blank" rel="noopener noreferrer" title="Source code on GitHub">${GITHUB_ICON}<span>Code</span></a>` : ""}
@@ -191,6 +250,12 @@ function cardForm(p) {
     <label>Name<input name="displayName" value="${esc(p.displayName)}" placeholder="Shown as the title" /></label>
     <label>Address<input name="url" value="${esc(p.url)}" placeholder="https://example.com" required /></label>
     <label>Source code link <span class="opt">(optional, shown as a GitHub button)</span><input name="repoUrl" value="${esc(p.repoUrl || "")}" placeholder="https://github.com/…" /></label>
+    <div class="two">
+      <label>Category<input name="category" value="${esc(p.category || "")}" list="cat-options" placeholder="Software, Papers…" autocomplete="off" /></label>
+      <label>Keywords <span class="opt">(comma-separated)</span><input name="keywords" value="${esc((p.keywords || []).join(", "))}" placeholder="microdata, health" autocomplete="off" /></label>
+    </div>
+    ${knownValues().kws.length ? `<p class="kw-pick">Used before: ${knownValues().kws.map((k) => `<button type="button" class="kw" data-add-kw="${esc(k)}">${esc(k)}</button>`).join(" ")}</p>` : ""}
+    <datalist id="cat-options">${knownValues().cats.map((c) => `<option value="${esc(c)}"></option>`).join("")}</datalist>
     <label>Description<textarea name="description" rows="3" placeholder="One or two sentences">${esc(p.description)}</textarea></label>
     <div class="form-row">
       <button type="submit" class="primary">${isNew ? "Add project" : "Save changes"}</button>
@@ -207,13 +272,14 @@ function renderSummary() {
   const hidden = data.projects.length - visible;
   let text = `${visible} projects`;
   if (isAdmin && hidden) text += ` (${hidden} hidden)`;
-  if (query) text = `${grid.querySelectorAll(".proj:not(.editing):not(.is-hidden)").length} of ${visible} projects`;
+  if (filtersActive()) text = `${grid.querySelectorAll(".proj:not(.editing):not(.is-hidden)").length} of ${visible} projects`;
   summary.textContent = text;
 }
 
 function render() {
   if (!data) return;
   syncSortOptions();
+  renderCategories();
   const visitsBox = adminBar.querySelector('[data-act="show-visits"]');
   if (visitsBox) visitsBox.checked = Boolean(data.settings?.showVisits);
   const shown = sorted(data.projects.filter((p) => !p.hidden && matches(p)));
@@ -228,8 +294,8 @@ function render() {
     parts.push(...hidden.map(card));
   }
   if (!parts.length) {
-    parts.push(query
-      ? `<p class="empty">Nothing matches “${esc(query)}”.</p>`
+    parts.push(filtersActive()
+      ? `<p class="empty">No projects match. <button type="button" data-clear-all>Show all projects</button></p>`
       : '<p class="empty">Looking for projects…</p>');
   }
   grid.innerHTML = parts.join("\n");
@@ -407,6 +473,50 @@ async function start() {
   await loadStored();
   await checkForNew(false);
 }
+
+function clearFilters() {
+  activeCategory = "";
+  activeKeyword = "";
+  query = "";
+  filter.value = "";
+  setFilterUrl();
+  render();
+}
+
+catsBar.addEventListener("click", (event) => {
+  const cat = event.target.closest("[data-cat]");
+  if (cat) {
+    activeCategory = cat.dataset.cat;
+    setFilterUrl();
+    render();
+  } else if (event.target.closest("[data-clear-kw]")) {
+    activeKeyword = "";
+    setFilterUrl();
+    render();
+  }
+});
+
+// Keyword chips on cards (any visitor) and the "show all" button.
+grid.addEventListener("click", (event) => {
+  const add = event.target.closest("[data-add-kw]");
+  if (add) {
+    const input = add.closest("form").querySelector('input[name="keywords"]');
+    const words = input.value.split(",").map((w) => w.trim()).filter(Boolean);
+    if (!words.map((w) => w.toLowerCase()).includes(add.dataset.addKw)) words.push(add.dataset.addKw);
+    input.value = words.join(", ");
+    input.focus();
+    return;
+  }
+  const chip = event.target.closest("[data-kw]");
+  if (chip) {
+    activeKeyword = activeKeyword === chip.dataset.kw ? "" : chip.dataset.kw;
+    setFilterUrl();
+    render();
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  } else if (event.target.closest("[data-clear-all]")) {
+    clearFilters();
+  }
+});
 
 sortSelect.addEventListener("change", () => {
   sortBy = sortSelect.value;

@@ -224,6 +224,7 @@ function cardView(p) {
 
   const tags = [
     p.locked ? '<span class="tag" title="Needs a password">Password</span>' : "",
+    p.status === "draft" ? '<span class="tag" title="Working draft: may still change">Draft</span>' : "",
   ].join("");
 
   const tools = isAdmin && p.hidden

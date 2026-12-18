@@ -45,6 +45,7 @@ Manual projects can have any URL.
   (off by default; when on, visitors also get the Most visited sort).
 - `/stats.html` (owner only) shows visits per day, per project, countries, referrers, devices,
   browsers, operating systems and the latest 50 visits.
+- **Paper feeds** (`paperFeeds` in the config): JSON lists of papers (e.g. `https://papers.melberg.app/papers.json`, written by the microdata-papers build). Each paper becomes its own card (category Papers, keywords from the feed, a "Draft" tag until status is final). A paper missing from an answering feed drops out.
 - Cards show name, description and (for public repos) a GitHub icon; the address shows on
   hover. Owner settings: "Edit intro" (text under the heading; blank line = new paragraph,
   URLs become links), "Show visit counts", "Show keywords" (keywords hidden by default).

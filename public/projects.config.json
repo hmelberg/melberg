@@ -12,6 +12,9 @@
     "stick.melberg.app"
   ],
   "featuredRepos": [],
+  "paperFeeds": [
+    "https://papers.melberg.app/papers.json"
+  ],
   "repoToSubdomain": {
     "microdata-api": "micro"
   },

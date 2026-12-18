@@ -2,7 +2,8 @@
 //
 // Stored document (key "state"):
 //   discovered: { [id]: { id, repo, displayName, description, url, firstSeen, fails } }
-//               projects found from GitHub repos whose subdomain answers
+//               projects found from Netlify sites, GitHub repos whose subdomain answers,
+//               and paper feeds (config.paperFeeds: one card per paper)
 //   overrides:  { [id]: { displayName?, description?, url?, hidden?, featured? } }
 //               owner edits; kept apart so a refresh never overwrites them
 //   manual:     [ { id, displayName, description, url, hidden, featured, createdAt } ]
@@ -58,6 +59,17 @@ export function hostOf(url) {
   }
 }
 
+// Host plus path, so several papers on one site stay apart; a bare host stays just the host.
+export function keyOf(url) {
+  try {
+    const u = new URL(url);
+    const path = u.pathname.replace(/\/+$/, "");
+    return u.hostname.toLowerCase() + path;
+  } catch {
+    return "";
+  }
+}
+
 // The list the page shows: discovered + manual, with overrides applied.
 export function mergedProjects(state, { includeHidden = false } = {}) {
   const featuredHosts = new Set((config.featuredHosts || []).map((h) => h.toLowerCase()));
@@ -74,7 +86,7 @@ export function mergedProjects(state, { includeHidden = false } = {}) {
       source: "manual",
     };
     p.hostname = hostOf(p.url);
-    byHost.set(p.hostname || p.id, p);
+    byHost.set(keyOf(p.url) || p.id, p);
   }
 
   for (const item of Object.values(state.discovered || {})) {
@@ -87,8 +99,9 @@ export function mergedProjects(state, { includeHidden = false } = {}) {
       url: item.url,
       aliases: item.aliases || [],
       repoUrl: item.repoUrl || "",
-      category: "",
-      keywords: [],
+      category: item.category || "",
+      keywords: item.keywords || [],
+      status: item.status || "",
       locked: Boolean(item.locked),
       firstSeen: item.firstSeen,
       createdAt: item.createdAt || item.firstSeen,
@@ -99,8 +112,9 @@ export function mergedProjects(state, { includeHidden = false } = {}) {
       source: item.source || "github",
     };
     p.hostname = hostOf(p.url);
-    // A manual entry for the same host wins.
-    if (!byHost.has(p.hostname)) byHost.set(p.hostname || p.id, p);
+    // A manual entry for the same address wins.
+    const key = keyOf(p.url) || p.id;
+    if (!byHost.has(key)) byHost.set(key, p);
   }
 
   let list = [...byHost.values()];

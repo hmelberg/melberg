@@ -2,7 +2,7 @@
 // Fetches the GitHub repos, checks which <repo>.melberg.app subdomains answer,
 // and stores the result. Throttled: does real work at most once per
 // MIN_INTERVAL_MS unless the owner forces it.
-import { loadState, saveState, publicPayload, isAdmin, json, siteConfig, hostOf } from "../lib/state.mjs";
+import { loadState, saveState, publicPayload, isAdmin, json, siteConfig, keyOf } from "../lib/state.mjs";
 
 const MIN_INTERVAL_MS = 10 * 60 * 1000;
 const LOCK_MS = 30 * 1000;
@@ -102,6 +102,16 @@ async function fetchNetlifySites(token) {
   return sites;
 }
 
+// A paper feed is a JSON list of { slug, title, description, date, status, keywords, url }
+// (written by the papers site's build). Returns { feed, papers }.
+async function fetchPaperFeed(feed) {
+  const res = await fetch(feed, { headers: { "user-agent": "melberg-app" }, signal: AbortSignal.timeout(PROBE_TIMEOUT_MS) });
+  if (!res.ok) throw new Error(`${feed} ${res.status}`);
+  const list = await res.json();
+  if (!Array.isArray(list)) throw new Error(`${feed}: not a list`);
+  return { feed, papers: list.filter((p) => p && p.slug && p.url && p.title) };
+}
+
 async function mapLimit(items, limit, fn) {
   const out = new Array(items.length);
   let i = 0;
@@ -145,10 +155,20 @@ export default async (req) => {
   const repoToSubdomain = siteConfig.repoToSubdomain || {};
   const errors = [];
 
-  const [sitesResult, reposResult] = await Promise.allSettled([
+  const paperFeeds = siteConfig.paperFeeds || [];
+  const [sitesResult, reposResult, ...feedResults] = await Promise.allSettled([
     process.env.NETLIFY_API_TOKEN ? fetchNetlifySites(process.env.NETLIFY_API_TOKEN) : Promise.resolve(null),
     fetchRepos(siteConfig.githubUser),
+    ...paperFeeds.map(fetchPaperFeed),
   ]);
+  const feedsOk = new Set();
+  const papers = [];
+  feedResults.forEach((r, i) => {
+    if (r.status === "fulfilled") {
+      feedsOk.add(paperFeeds[i]);
+      papers.push(...r.value.papers.map((p) => ({ ...p, feed: paperFeeds[i] })));
+    } else errors.push(String(r.reason?.message || r.reason));
+  });
   const sites = sitesResult.status === "fulfilled" ? sitesResult.value : null;
   const repos = reposResult.status === "fulfilled" ? reposResult.value : null;
   if (sitesResult.status === "rejected") errors.push(String(sitesResult.reason?.message || sitesResult.reason));
@@ -205,16 +225,37 @@ export default async (req) => {
     });
   }
 
-  const results = await mapLimit(candidates, PROBE_CONCURRENCY, (c) => probe(`https://${c.host}/`, deadline));
+  // 3. Papers from paper feeds: one card each, filed under Papers.
+  for (const p of papers) {
+    candidates.push({
+      id: `paper:${keyOf(p.url)}`,
+      source: "paper",
+      feed: p.feed,
+      repo: "",
+      url: p.url,
+      aliases: [],
+      repoUrl: "",
+      createdAt: p.date,
+      updatedAt: p.updated || p.date,
+      name: p.title,
+      description: p.description || p.subtitle || "",
+      category: "Papers",
+      keywords: Array.isArray(p.keywords) ? p.keywords : [],
+      status: p.status || "",
+    });
+  }
+
+  const urlOf = (c) => c.url || `https://${c.host}`;
+  const results = await mapLimit(candidates, PROBE_CONCURRENCY, (c) => probe(c.url || `https://${c.host}/`, deadline));
 
   // Re-read so owner edits made while we were probing are kept.
   state = await loadState();
   const discovered = { ...state.discovered };
 
   // An entry that changes id (e.g. a GitHub find that is now a Netlify site) keeps its owner edits.
-  const idByHost = new Map(Object.values(discovered).map((d) => [hostOf(d.url), d.id]));
+  const idByHost = new Map(Object.values(discovered).map((d) => [keyOf(d.url), d.id]));
   candidates.forEach((c, idx) => {
-    const oldId = idByHost.get(c.host);
+    const oldId = idByHost.get(keyOf(urlOf(c)));
     if (results[idx]?.live && oldId && oldId !== c.id && state.overrides[oldId] && !state.overrides[c.id]) {
       state.overrides[c.id] = state.overrides[oldId];
       delete state.overrides[oldId];
@@ -232,6 +273,28 @@ export default async (req) => {
       const locked = /^password protection$/i.test(result.title || "");
       const title = !locked && result.title && result.title.toLowerCase() !== c.name.toLowerCase() ? result.title : "";
       const pageDescription = locked ? "" : result.description;
+      if (c.source === "paper") {
+        discovered[c.id] = {
+          id: c.id,
+          source: "paper",
+          feed: c.feed,
+          repo: "",
+          displayName: c.name,
+          description: c.description || pageDescription,
+          category: c.category,
+          keywords: c.keywords,
+          status: c.status,
+          locked,
+          url: c.url,
+          aliases: [],
+          repoUrl: "",
+          createdAt: c.createdAt,
+          updatedAt: c.updatedAt,
+          firstSeen: prev?.firstSeen || stamp,
+          fails: 0,
+        };
+        return;
+      }
       discovered[c.id] = {
         id: c.id,
         source: c.source,
@@ -259,7 +322,8 @@ export default async (req) => {
   const stillThere = new Set(candidates.map((c) => c.id));
   for (const [id, item] of Object.entries(discovered)) {
     const source = item.source || (id.startsWith("netlify:") ? "netlify" : "github");
-    const sourceOk = source === "netlify" ? sites !== null : repos !== null;
+    const sourceOk = source === "paper" ? feedsOk.has(item.feed)
+      : source === "netlify" ? sites !== null : repos !== null;
     if (sourceOk && !stillThere.has(id)) delete discovered[id];
   }
 

@@ -28,7 +28,8 @@ locally in `~/.config/melberg/admin-token`. Unlock owner mode in a browser once 
 
 The token is saved in that browser and removed from the URL. In owner mode each card gets hover
 buttons (Edit, Hide/Unhide, Pin/Unpin, Delete for manual entries), and a bar on top has
-"+ Add project", "Show hidden", "Check for new now" and "Log out". Edits are kept apart from what
+"Add project", "Check for new projects" and "Log out". Hidden projects are listed greyed at
+the bottom (owner only), each with an Unhide button. Edits are kept apart from what
 GitHub reports, so a refresh never overwrites them; "Reset" in the edit form drops them.
 Manual projects can have any URL.
 

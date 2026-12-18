@@ -139,8 +139,6 @@
     .admin-bar[hidden] { display: none; }
     .admin-bar .owner { font-weight: 700; color: var(--accent); margin-right: 6px; }
     .admin-bar .quiet { margin-left: auto; }
-    .toggle { display: inline-flex; gap: 6px; align-items: center; cursor: pointer; }
-    .toggle input { accent-color: var(--accent); }
 
     button {
       font: inherit;
@@ -241,8 +239,21 @@
     .tag-pin { color: var(--accent); border-color: var(--accent); }
     .tag-new { color: var(--paper); background: var(--accent); border-color: var(--accent); }
 
+    .section-head {
+      grid-column: 1 / -1;
+      margin: 28px 0 0;
+      padding-top: 20px;
+      border-top: 1px solid var(--rule);
+      font-size: 1rem;
+      font-weight: 600;
+      color: var(--muted);
+    }
+    .section-head span { color: var(--faint); font-weight: 400; margin-left: 4px; }
     .proj.is-hidden { border-style: dashed; background: transparent; }
-    .proj.is-hidden h2, .proj.is-hidden .host, .proj.is-hidden .desc { opacity: 0.45; }
+    .proj.is-hidden .host b, .proj.is-hidden .tag { color: var(--faint); border-color: var(--rule); background: transparent; }
+    .proj.is-hidden:hover { border-color: var(--faint); transform: none; box-shadow: none; }
+    .proj.is-hidden h2, .proj.is-hidden .host, .proj.is-hidden .desc { opacity: 0.5; }
+    .proj.is-hidden .tools { opacity: 1; pointer-events: auto; }
 
     /* Owner tools sit above the stretched link. */
     .tools {

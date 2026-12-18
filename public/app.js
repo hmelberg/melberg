@@ -7,7 +7,6 @@
 
 const CACHE_KEY = "melberg_projects_v2";
 const TOKEN_KEY = "melberg_admin_token";
-const SHOW_HIDDEN_KEY = "melberg_show_hidden";
 
 const grid = document.getElementById("projectGrid");
 const summary = document.getElementById("summary");
@@ -17,7 +16,6 @@ const filter = document.getElementById("filter");
 
 let token = localStorage.getItem(TOKEN_KEY) || "";
 let isAdmin = false;
-let showHidden = localStorage.getItem(SHOW_HIDDEN_KEY) === "1";
 let data = null; // { projects, refreshedAt, updatedAt }
 let editingId = null; // id of card being edited, "new" for the add form
 let highlight = new Set();
@@ -105,10 +103,15 @@ function cardView(p) {
     p.featured ? '<span class="tag tag-pin" title="Pinned to the top">Pinned</span>' : "",
     highlight.has(p.id) ? '<span class="tag tag-new">New</span>' : "",
     p.locked ? '<span class="tag" title="Needs a password">Password</span>' : "",
-    p.hidden ? '<span class="tag">Hidden</span>' : "",
   ].join("");
 
-  const tools = isAdmin
+  const tools = isAdmin && p.hidden
+    ? `<div class="tools tools-hidden" role="toolbar" aria-label="Change ${esc(p.displayName)}">
+        <button type="button" data-act="hide" class="primary" title="Show to visitors again">Unhide</button>
+        <button type="button" data-act="edit">Edit</button>
+        ${p.source === "manual" ? '<button type="button" data-act="delete" class="danger">Delete</button>' : ""}
+      </div>`
+    : isAdmin
     ? `<div class="tools" role="toolbar" aria-label="Change ${esc(p.displayName)}">
         <button type="button" data-act="edit">Edit</button>
         <button type="button" data-act="hide" title="${p.hidden ? "Show to visitors again" : "Hide from visitors"}">${p.hidden ? "Unhide" : "Hide"}</button>
@@ -152,16 +155,23 @@ function renderSummary() {
   const hidden = data.projects.length - visible;
   let text = `${visible} projects`;
   if (isAdmin && hidden) text += ` (${hidden} hidden)`;
-  if (query) text = `${grid.querySelectorAll(".proj:not(.editing)").length} of ${visible} projects`;
+  if (query) text = `${grid.querySelectorAll(".proj:not(.editing):not(.is-hidden)").length} of ${visible} projects`;
   summary.textContent = text;
 }
 
 function render() {
   if (!data) return;
-  const list = data.projects.filter((p) => (showHidden || !p.hidden) && matches(p));
+  const shown = data.projects.filter((p) => !p.hidden && matches(p));
+  // Owner only: hidden projects, greyed, in their own section at the bottom.
+  const hidden = isAdmin ? data.projects.filter((p) => p.hidden && matches(p)) : [];
+  const card = (p) => (editingId === p.id ? cardForm(p) : cardView(p));
   const parts = [];
   if (editingId === "new") parts.push(cardForm(null));
-  for (const p of list) parts.push(editingId === p.id ? cardForm(p) : cardView(p));
+  parts.push(...shown.map(card));
+  if (hidden.length) {
+    parts.push(`<h2 class="section-head">Hidden from visitors <span>${hidden.length}</span></h2>`);
+    parts.push(...hidden.map(card));
+  }
   if (!parts.length) {
     parts.push(query
       ? `<p class="empty">Nothing matches “${esc(query)}”.</p>`
@@ -184,7 +194,6 @@ function renderAdminBar() {
   adminBar.innerHTML = `
     <span class="owner">Owner mode</span>
     <button type="button" data-act="add" class="primary">Add project</button>
-    <label class="toggle"><input type="checkbox" data-act="show-hidden" ${showHidden ? "checked" : ""}/> Show hidden</label>
     <button type="button" data-act="check">Check for new projects</button>
     <button type="button" data-act="logout" class="quiet">Log out</button>`;
 }
@@ -263,10 +272,6 @@ adminBar.addEventListener("click", async (event) => {
   const act = el.dataset.act;
   if (act === "add") {
     editingId = "new";
-    render();
-  } else if (act === "show-hidden") {
-    showHidden = el.checked;
-    localStorage.setItem(SHOW_HIDDEN_KEY, showHidden ? "1" : "0");
     render();
   } else if (act === "check") {
     await checkForNew(true);

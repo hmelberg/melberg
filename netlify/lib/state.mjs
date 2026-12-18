@@ -159,7 +159,7 @@ export async function loadVisits(days) {
 
 export async function publicPayload(state, admin) {
   const clicks = await loadClicks();
-  const settings = { showVisits: false, ...(state.settings || {}) };
+  const settings = { showVisits: false, showKeywords: false, intro: "", ...(state.settings || {}) };
   const withCounts = admin || settings.showVisits;
   return {
     settings,

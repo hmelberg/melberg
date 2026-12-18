@@ -81,11 +81,14 @@
       margin-right: 0.02em;
     }
 
-    .lede {
-      margin: 12px 0 0;
-      color: var(--muted);
-    }
-    .lede #summary { color: var(--ink); }
+    .intro { margin-top: 14px; max-width: 62ch; color: var(--muted); font-size: 1.05rem; }
+    .intro p { margin: 0 0 8px; }
+    .intro p:last-child { margin-bottom: 0; }
+    .intro a { color: var(--accent); }
+    .intro-form { display: grid; gap: 8px; }
+    .intro-form textarea { font: inherit; font-size: 1rem; color: var(--ink); background: var(--card); border: 1px solid var(--accent); border-radius: 8px; padding: 8px 10px; width: min(62ch, 100%); }
+    .subbar { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 6px 16px; margin: -6px 0 18px; }
+    .summary { font-size: 0.85rem; color: var(--faint); margin-left: auto; }
 
     .controls { display: flex; gap: 10px; align-items: center; }
     .search {
@@ -195,7 +198,7 @@
       box-shadow: 0 6px 18px -10px rgba(11, 94, 79, 0.45);
       transform: translateY(-1px);
     }
-    .proj.pinned { border-color: var(--accent); border-width: 1px 1px 1px 4px; padding-left: 15px; }
+    .is-owner .proj.pinned { border-left: 3px solid var(--accent); padding-left: 16px; }
 
     .proj h2 {
       margin: 0;
@@ -224,7 +227,8 @@
     .host b { font-weight: 500; color: var(--accent); }
     .go {
       display: inline-block;
-      margin-left: 6px;
+      font-size: 0.9rem;
+      font-weight: 400;
       color: var(--accent);
       opacity: 0;
       transform: translate(-3px, 3px);
@@ -248,23 +252,17 @@
       position: relative;
       z-index: 2; /* above the card-wide link */
       display: inline-flex;
-      align-items: center;
-      gap: 5px;
       margin-left: auto;
-      font-size: 0.8rem;
-      color: var(--muted);
-      text-decoration: none;
-      border: 1px solid var(--rule);
+      padding: 4px;
       border-radius: 6px;
-      padding: 3px 8px;
-      background: var(--card);
+      color: var(--faint);
     }
-    .repo-link:hover { color: var(--ink); border-color: var(--ink); }
+    .repo-link:hover { color: var(--ink); background: var(--tint); }
     .repo-link:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
     .opt { color: var(--faint); }
 
     /* categories and keywords */
-    .cats { display: flex; flex-wrap: wrap; gap: 4px 18px; align-items: baseline; margin: -6px 0 18px; font-size: 0.9rem; }
+    .cats { display: flex; flex-wrap: wrap; gap: 4px 18px; align-items: baseline; font-size: 0.9rem; }
     .cats[hidden] { display: none; }
     .cats button {
       font-size: inherit;
@@ -394,7 +392,7 @@
     <header>
       <div>
         <h1><span class="wild">*</span>.melberg.app</h1>
-        <p class="lede"><span id="summary">Projects</span> on melberg.app and elsewhere.</p>
+        <div id="intro" class="intro" hidden></div>
       </div>
       <div class="controls">
         <label class="search">
@@ -412,7 +410,10 @@
       </div>
     </header>
     <div id="adminBar" class="admin-bar" hidden></div>
-    <nav id="cats" class="cats" aria-label="Categories" hidden></nav>
+    <div class="subbar">
+      <nav id="cats" class="cats" aria-label="Categories" hidden></nav>
+      <span id="summary" class="summary"></span>
+    </div>
     <section id="projectGrid" class="list"></section>
     <footer>
       <p id="status"></p>

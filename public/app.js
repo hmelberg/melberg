@@ -14,6 +14,7 @@ const status = document.getElementById("status");
 const adminBar = document.getElementById("adminBar");
 const filter = document.getElementById("filter");
 const catsBar = document.getElementById("cats");
+const intro = document.getElementById("intro");
 const sortSelect = document.getElementById("sort");
 const SORT_KEY = "melberg_sort";
 
@@ -87,14 +88,6 @@ function setData(next, { fromNetwork = false } = {}) {
 // ---------- rendering ----------
 const BASE = ".melberg.app";
 
-function hostMarkup(p) {
-  const host = p.hostname || p.url;
-  if (host.endsWith(BASE)) {
-    return `<b>${esc(host.slice(0, -BASE.length))}</b>${BASE}`;
-  }
-  return `<b>${esc(host.replace(/^www\./, ""))}</b>`;
-}
-
 function matches(p) {
   if (activeCategory === NO_CATEGORY ? p.category : activeCategory && p.category !== activeCategory) return false;
   if (activeKeyword && !(p.keywords || []).includes(activeKeyword)) return false;
@@ -140,6 +133,31 @@ function renderCategories() {
   }
   catsBar.innerHTML = parts.join("");
   catsBar.hidden = !parts.length;
+}
+
+// Intro text under the heading: plain text, blank lines make paragraphs, URLs become links.
+function introHtml(text) {
+  return text
+    .split(/\n\s*\n/)
+    .map((para) => `<p>${esc(para.trim()).replace(/https?:\/\/[^\s<]+[^\s<.,;:!?)]/g, (u) => `<a href="${u}" target="_blank" rel="noopener noreferrer">${u.replace(/^https?:\/\//, "")}</a>`).replace(/\n/g, "<br>")}</p>`)
+    .join("");
+}
+
+let editingIntro = false;
+
+function renderIntro() {
+  const text = data?.settings?.intro || "";
+  if (editingIntro) {
+    if (intro.querySelector("form")) return;
+    intro.innerHTML = `<form class="intro-form">
+      <textarea name="intro" rows="4" placeholder="A few sentences about these projects. Leave a blank line between paragraphs.">${esc(text)}</textarea>
+      <div class="form-row"><button type="submit" class="primary">Save intro</button><button type="button" data-intro-cancel>Cancel</button></div>
+    </form>`;
+    intro.querySelector("textarea").focus();
+    return;
+  }
+  intro.innerHTML = text ? introHtml(text) : "";
+  intro.hidden = !text;
 }
 
 function knownValues() {
@@ -205,7 +223,6 @@ function cardView(p) {
   if (p.hidden) classes.push("is-hidden");
 
   const tags = [
-    p.featured ? '<span class="tag tag-pin" title="Pinned to the top">Pinned</span>' : "",
     p.locked ? '<span class="tag" title="Needs a password">Password</span>' : "",
   ].join("");
 
@@ -230,13 +247,12 @@ function cardView(p) {
 
   return `<article class="${classes.join(" ")}" data-id="${esc(p.id)}">
     ${p.category && !activeCategory ? `<p class="cat">${esc(p.category)}</p>` : ""}
-    <h2><a class="proj-link" href="${esc(p.url)}" target="_blank" rel="noopener noreferrer">${esc(p.displayName)}</a>${tags}</h2>
-    <p class="host">${hostMarkup(p)}<span class="go" aria-hidden="true">↗</span></p>
+    <h2><a class="proj-link" href="${esc(p.url)}" target="_blank" rel="noopener noreferrer" title="${esc(p.hostname || p.url)}">${esc(p.displayName)}</a>${tags}<span class="go" aria-hidden="true">↗</span></h2>
     ${desc}
-    ${(p.keywords || []).length ? `<div class="kws">${p.keywords.map((k) => `<button type="button" class="kw${k === activeKeyword ? " on" : ""}" data-kw="${esc(k)}" title="All projects with this keyword">${esc(k)}</button>`).join("")}</div>` : ""}
+    ${data?.settings?.showKeywords && (p.keywords || []).length ? `<div class="kws">${p.keywords.map((k) => `<button type="button" class="kw${k === activeKeyword ? " on" : ""}" data-kw="${esc(k)}" title="All projects with this keyword">${esc(k)}</button>`).join("")}</div>` : ""}
     ${sortNote(p) || p.repoUrl ? `<div class="card-foot">
       <span class="note">${esc(sortNote(p))}</span>
-      ${p.repoUrl ? `<a class="repo-link" href="${esc(p.repoUrl)}" target="_blank" rel="noopener noreferrer" title="Source code on GitHub">${GITHUB_ICON}<span>Code</span></a>` : ""}
+      ${p.repoUrl ? `<a class="repo-link" href="${esc(p.repoUrl)}" target="_blank" rel="noopener noreferrer" title="Source code on GitHub" aria-label="Source code on GitHub">${GITHUB_ICON}</a>` : ""}
     </div>` : ""}
     ${tools}
   </article>`;
@@ -270,9 +286,11 @@ function renderSummary() {
   if (!data) return;
   const visible = data.projects.filter((p) => !p.hidden).length;
   const hidden = data.projects.length - visible;
-  let text = `${visible} projects`;
-  if (isAdmin && hidden) text += ` (${hidden} hidden)`;
-  if (filtersActive()) text = `${grid.querySelectorAll(".proj:not(.editing):not(.is-hidden)").length} of ${visible} projects`;
+  const shown = grid.querySelectorAll(".proj:not(.editing):not(.is-hidden)").length;
+  let text = "";
+  if (filtersActive()) text = `${shown} of ${visible} projects`;
+  else if (catsBar.hidden) text = `${visible} projects`;
+  if (isAdmin && hidden) text += `${text ? ", " : ""}${hidden} hidden`;
   summary.textContent = text;
 }
 
@@ -280,6 +298,10 @@ function render() {
   if (!data) return;
   syncSortOptions();
   renderCategories();
+  renderIntro();
+  document.body.classList.toggle("is-owner", isAdmin);
+  const kwBox = adminBar.querySelector('[data-act="show-keywords"]');
+  if (kwBox) kwBox.checked = Boolean(data.settings?.showKeywords);
   const visitsBox = adminBar.querySelector('[data-act="show-visits"]');
   if (visitsBox) visitsBox.checked = Boolean(data.settings?.showVisits);
   const shown = sorted(data.projects.filter((p) => !p.hidden && matches(p)));
@@ -316,7 +338,9 @@ function renderAdminBar() {
     <span class="owner">Owner mode</span>
     <button type="button" data-act="add" class="primary">Add project</button>
     <button type="button" data-act="check">Check for new projects</button>
-    <label class="toggle"><input type="checkbox" data-act="show-visits" ${data?.settings?.showVisits ? "checked" : ""}/> Show visit counts to visitors</label>
+    <button type="button" data-act="edit-intro">Edit intro</button>
+    <label class="toggle"><input type="checkbox" data-act="show-visits" ${data?.settings?.showVisits ? "checked" : ""}/> Show visit counts</label>
+    <label class="toggle"><input type="checkbox" data-act="show-keywords" ${data?.settings?.showKeywords ? "checked" : ""}/> Show keywords</label>
     <a class="bar-link" href="/stats.html">Visit stats</a>
     <button type="button" data-act="logout" class="quiet">Log out</button>`;
 }
@@ -396,6 +420,16 @@ adminBar.addEventListener("click", async (event) => {
   if (act === "add") {
     editingId = "new";
     render();
+  } else if (act === "edit-intro") {
+    editingIntro = true;
+    intro.hidden = false;
+    renderIntro();
+  } else if (act === "show-keywords") {
+    try {
+      await adminAction({ action: "settings", settings: { showKeywords: el.checked } });
+    } catch (err) {
+      status.textContent = String(err.message || err);
+    }
   } else if (act === "show-visits") {
     try {
       await adminAction({ action: "settings", settings: { showVisits: el.checked } });
@@ -482,6 +516,25 @@ function clearFilters() {
   setFilterUrl();
   render();
 }
+
+intro.addEventListener("submit", async (event) => {
+  event.preventDefault();
+  try {
+    editingIntro = false;
+    await adminAction({ action: "settings", settings: { intro: new FormData(event.target).get("intro") } });
+    renderIntro();
+  } catch (err) {
+    editingIntro = true;
+    status.textContent = String(err.message || err);
+  }
+});
+
+intro.addEventListener("click", (event) => {
+  if (event.target.closest("[data-intro-cancel]")) {
+    editingIntro = false;
+    renderIntro();
+  }
+});
 
 catsBar.addEventListener("click", (event) => {
   const cat = event.target.closest("[data-cat]");

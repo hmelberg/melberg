@@ -5,7 +5,7 @@
 //   reset  { id }                  -> drop owner edits for a GitHub project
 //   add    { project }             -> add a manual project (any URL)
 //   delete { id }                  -> remove a manual project (found ones can only be hidden)
-//   settings { settings }          -> { showVisits }: show visit counts to visitors
+//   settings { settings }          -> { showVisits, showKeywords, intro } (only keys given change)
 import { randomUUID } from "node:crypto";
 import { loadState, saveState, publicPayload, isAdmin, json } from "../lib/state.mjs";
 
@@ -71,7 +71,12 @@ export default async (req) => {
         state.overrides[id] = { ...(state.overrides[id] || {}), ...patch };
       } else return json({ error: "unknown project" }, 404);
     } else if (action === "settings") {
-      state.settings = { ...(state.settings || {}), showVisits: Boolean(body.settings?.showVisits) };
+      const next = { ...(state.settings || {}) };
+      const given = body.settings || {};
+      if ("showVisits" in given) next.showVisits = Boolean(given.showVisits);
+      if ("showKeywords" in given) next.showKeywords = Boolean(given.showKeywords);
+      if ("intro" in given) next.intro = String(given.intro ?? "").trim().slice(0, 2000);
+      state.settings = next;
     } else if (action === "reset") {
       delete state.overrides[id];
     } else if (action === "add") {

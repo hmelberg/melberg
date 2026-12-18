@@ -143,7 +143,7 @@ function renderCategories() {
 }
 
 function knownValues() {
-  const cats = new Set(["Software", "Papers"]);
+  const cats = new Set(["Software", "Tools", "Dashboards", "Papers"]);
   const kws = new Set();
   for (const p of data?.projects || []) {
     if (p.category) cats.add(p.category);
@@ -251,7 +251,7 @@ function cardForm(p) {
     <label>Address<input name="url" value="${esc(p.url)}" placeholder="https://example.com" required /></label>
     <label>Source code link <span class="opt">(optional, shown as a GitHub button)</span><input name="repoUrl" value="${esc(p.repoUrl || "")}" placeholder="https://github.com/…" /></label>
     <div class="two">
-      <label>Category<input name="category" value="${esc(p.category || "")}" list="cat-options" placeholder="Software, Papers…" autocomplete="off" /></label>
+      <label>Category<input name="category" value="${esc(p.category || "")}" list="cat-options" placeholder="Software, Tools, Dashboards, Papers" autocomplete="off" /></label>
       <label>Keywords <span class="opt">(comma-separated)</span><input name="keywords" value="${esc((p.keywords || []).join(", "))}" placeholder="microdata, health" autocomplete="off" /></label>
     </div>
     ${knownValues().kws.length ? `<p class="kw-pick">Used before: ${knownValues().kws.map((k) => `<button type="button" class="kw" data-add-kw="${esc(k)}">${esc(k)}</button>`).join(" ")}</p>` : ""}
